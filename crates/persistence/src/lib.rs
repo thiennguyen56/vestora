@@ -3,8 +3,16 @@ use uuid::Uuid;
 
 static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
 
+mod finance;
 mod portfolio;
 
+pub use finance::{
+    Account, ActivityStart, ActivityTransaction, Asset, CashBalance, FinanceError, JournalDraft,
+    PositionBalance, PostedTransaction, ReversalSource, TransactionFx, TransactionSummary,
+    TransactionValues, begin_activity, create_account, create_asset, latest_asset_activity_date,
+    list_accounts, list_assets, list_cash_balances, list_positions, load_reversal_source,
+    portfolio_reporting_currency, position, post_journal, reversal_is_latest,
+};
 pub use portfolio::Portfolio;
 
 pub async fn connect(database_url: &str) -> Result<PgPool, sqlx::Error> {

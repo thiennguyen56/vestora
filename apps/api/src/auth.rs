@@ -96,6 +96,46 @@ impl ApiError {
             message: "not found",
         }
     }
+
+    pub fn conflict() -> Self {
+        Self {
+            status: StatusCode::CONFLICT,
+            message: "request conflicts with existing financial activity",
+        }
+    }
+
+    pub fn from_database(error: sqlx::Error) -> Self {
+        match &error {
+            sqlx::Error::RowNotFound => Self::not_found(),
+            sqlx::Error::Database(database_error)
+                if database_error.code().as_deref() == Some("23505") =>
+            {
+                Self::conflict()
+            }
+            sqlx::Error::Database(database_error)
+                if database_error.code().as_deref() == Some("23503") =>
+            {
+                Self::not_found()
+            }
+            _ => {
+                tracing::error!(%error, "database request failed");
+                Self::internal()
+            }
+        }
+    }
+
+    pub fn from_finance(error: vestora_persistence::FinanceError) -> Self {
+        use vestora_persistence::FinanceError;
+
+        match error {
+            FinanceError::Database(error) => Self::from_database(error),
+            FinanceError::InvalidReference => Self::not_found(),
+            FinanceError::IdempotencyConflict
+            | FinanceError::ActivityOutOfOrder
+            | FinanceError::ReversalUnavailable => Self::conflict(),
+            FinanceError::InvalidJournal => Self::bad_request(),
+        }
+    }
 }
 
 impl IntoResponse for ApiError {

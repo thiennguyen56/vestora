@@ -52,7 +52,7 @@ Use Calamine for workbook parsing; its XLSX cell API exposes both cached/literal
 
 ## Milestones and acceptance
 
-**Current status:** the workspace, API health routes, initial identity and portfolio migration, frontend shell, and local Compose stack are in place. Auth0 sign-in, access-token validation, first-login user mapping, and owner-scoped portfolio endpoints are now implemented; live login still requires Auth0 tenant settings in `.env`.
+**Current status:** Milestones 1 and 2 are implemented. Milestone 2 adds Decimal-based trade, cash, transfer, split, FX conversion, and reversal rules; PostgreSQL accounts/assets, immutable transaction journals and normalized numeric activity values; atomic idempotent posting; and owner-scoped APIs for account/asset management, posting, positions, and cash balances. Workspace tests cover the core arithmetic and persistence workflow. Workbook import, market valuation, and dashboard integration remain future milestones.
 
 1. Foundation: create the workspace, API health/readiness routes, initial migrations, OIDC boundary, frontend shell, and Compose stack. Verify migrations and local services start.
 2. Financial engine: implement accounts, assets, transactions, journals, fees, currency conversion, holdings, weighted-average cost, and reversals. Test buys, partial sells, fee treatment, splits, transfers, FX, idempotency, and journal balance.
@@ -62,6 +62,22 @@ Use Calamine for workbook parsing; its XLSX cell API exposes both cached/literal
 6. Planning and analytics: add DCA and rebalancing previews, historical snapshots, XIRR, TWR, and drawdown. Define external cash flows and valuation boundaries before calculating returns.
 
 Run relevant tests after every milestone. Foundation checks cover migrations, OIDC ownership isolation, API health, and web build. Financial tests cover Decimal arithmetic and ledger invariants. Import tests cover cached formulas, duplicate handling, unresolved data, and source reconciliation. The end-to-end release test stages the workbook, reviews mappings, commits approved rows, and verifies consolidated net worth.
+
+### Milestone 2 design and implementation order
+
+1. Implement pure Decimal domain rules for trades, weighted-average basis, cash movements, splits, transfers, FX conversions, and reversal journals. Keep these rules independent of HTTP and SQLx.
+2. Add PostgreSQL accounts, assets, immutable transaction records, ledger entries, and ledger lines. Each posting writes the activity and its journal atomically. A portfolio-scoped idempotency key returns the original result on retry and rejects a retry whose payload differs.
+3. Add owner-scoped API operations for creating/listing accounts and assets, posting supported activities, and reading derived positions and account cash balances.
+4. Verify database balance constraints and representative workflows through the public persistence/API seams, then run workspace formatting and build checks.
+
+Domain rules for this milestone:
+- Quantities, prices, fees, FX rates, balances, and ledger amounts use Decimal. Quantities are positive in requests; direction is represented by transaction type.
+- Reporting currency is USD. Reporting amounts are rounded to cents at journal posting using midpoint-away-from-zero rounding; source-currency amounts are retained as entered. Each non-USD activity must include a positive rate, source label, and observation date; no provider rate is inferred.
+- A buy adds gross consideration plus fees to cost basis. A sell removes weighted-average basis and realizes net proceeds (gross less fees) minus the removed basis.
+- Same-portfolio cash and asset transfers have two account legs and do not change consolidated ownership. Asset transfers carry the source position's weighted-average basis to the destination.
+- A split changes quantity while preserving total basis. Reversals append an inverse journal and retain the original transaction; for this milestone, an operation can be reversed only when no later posted activity affects the same account and asset (or the same account for cash-only activity).
+- Asset activity is posted in nondecreasing activity-date order per account and asset. This keeps the stored weighted-average basis reproducible without rewriting later posted journals; backdated activity must be corrected before it is posted.
+- Position quantity and cost basis are projections derived from posted ledger lines. The ledger is the durable source of truth.
 
 ## Assumptions and gates
 

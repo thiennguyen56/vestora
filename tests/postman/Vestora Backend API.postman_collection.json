@@ -1,0 +1,705 @@
+{
+  "info": {
+    "name": "Vestora Backend API",
+    "description": "Local Postman collection for every current Rust API route. Run from top to bottom to create linked test records. Financial examples are synthetic test data; the FX rates are fictional and must not be treated as market data. Protected requests use the active environment's accessToken.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.info.requestName === \"Reject unauthenticated request\") {",
+          "  pm.test(\"Unauthenticated request is rejected\", function () { pm.response.to.have.status(401); });",
+          "} else {",
+          "  pm.test(\"Request succeeds\", function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+          "}",
+          "pm.test(\"Response includes request correlation ID\", function () {",
+          "  pm.expect(pm.response.headers.get(\"x-request-id\")).to.be.ok;",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Start test run",
+      "description": "Run this first. It creates a run ID and today's activity date for the sample requests.",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": "{{baseUrl}}/healthz"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.set('runId', pm.variables.replaceIn('{{$guid}}'));",
+              "pm.environment.set('activityDate', new Date().toISOString().slice(0, 10));",
+              "pm.test('API is healthy', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Readiness",
+      "description": "Database readiness check.",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": "{{baseUrl}}/readyz"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Current user",
+      "description": "Returns the Vestora user mapped to the Auth0 issuer and subject.",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/me"
+      }
+    },
+    {
+      "name": "Portfolios",
+      "item": [
+        {
+          "name": "List portfolios",
+          "description": "List portfolios owned by the authenticated user.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/portfolios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create portfolio",
+          "description": "Creates a USD reporting portfolio and saves its ID to the active environment.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/portfolios",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Vestora Postman {{runId}}\",\n  \"reporting_currency\": \"USD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.environment.set(\"portfolioId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get portfolio",
+          "description": "Loads the portfolio created earlier in this run.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Accounts",
+      "item": [
+        {
+          "name": "Create primary brokerage account",
+          "description": "Creates the source brokerage account and saves accountId.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/accounts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Brokerage {{runId}}\",\n  \"account_type\": \"brokerage\",\n  \"default_currency\": \"USD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.environment.set(\"accountId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create destination bank account",
+          "description": "Creates the destination account used by transfer examples.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/accounts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Bank {{runId}}\",\n  \"account_type\": \"bank\",\n  \"default_currency\": \"USD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.environment.set(\"destinationAccountId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List accounts",
+          "description": "Lists accounts in the selected portfolio.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/accounts"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Assets",
+      "item": [
+        {
+          "name": "Create equity asset",
+          "description": "Creates a synthetic test equity. The sample price used later is not market data.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/assets",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"symbol\": \"VSTTEST\",\n  \"name\": \"Vestora Postman Test Asset {{runId}}\",\n  \"asset_type\": \"equity\",\n  \"quote_currency\": \"USD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.environment.set(\"assetId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List assets",
+          "description": "Lists assets in the selected portfolio.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/assets"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Transactions",
+      "item": [
+        {
+          "name": "Cash deposit",
+          "description": "Posts a sample USD deposit. Saves the ID so the next request can reverse it immediately.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"vestora-postman-{{runId}}-deposit\",\n  \"activity_date\": \"{{activityDate}}\",\n  \"activity\": {\n    \"type\": \"cash_movement\",\n    \"direction\": \"deposit\",\n    \"account_id\": \"{{accountId}}\",\n    \"amount\": \"10000.00\",\n    \"currency\": \"USD\",\n    \"fx\": {\n      \"rate\": \"1\",\n      \"source\": \"same_currency\",\n      \"observed_at\": \"{{activityDate}}\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Created deposit\", function () { pm.response.to.have.status(201); });",
+                  "pm.environment.set(\"depositTransactionId\", pm.response.json().transaction_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reverse cash deposit",
+          "description": "Reverses the deposit while it is still the latest affected cash activity.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"vestora-postman-{{runId}}-reverse-deposit\",\n  \"activity_date\": \"{{activityDate}}\",\n  \"activity\": {\n    \"type\": \"reversal\",\n    \"transaction_id\": \"{{depositTransactionId}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buy asset",
+          "description": "Buys 10 units using explicitly synthetic test price data. Saves the transaction ID.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"vestora-postman-{{runId}}-buy\",\n  \"activity_date\": \"{{activityDate}}\",\n  \"activity\": {\n    \"type\": \"trade\",\n    \"side\": \"buy\",\n    \"account_id\": \"{{accountId}}\",\n    \"asset_id\": \"{{assetId}}\",\n    \"quantity\": \"10\",\n    \"unit_price\": \"100.00\",\n    \"fees\": \"1.00\",\n    \"currency\": \"USD\",\n    \"fx\": {\n      \"rate\": \"1\",\n      \"source\": \"same_currency\",\n      \"observed_at\": \"{{activityDate}}\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Created buy\", function () { pm.response.to.have.status(201); });",
+                  "pm.environment.set(\"buyTransactionId\", pm.response.json().transaction_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sell part of position",
+          "description": "Sells one unit to exercise weighted-average basis and sell fees.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"vestora-postman-{{runId}}-sell\",\n  \"activity_date\": \"{{activityDate}}\",\n  \"activity\": {\n    \"type\": \"trade\",\n    \"side\": \"sell\",\n    \"account_id\": \"{{accountId}}\",\n    \"asset_id\": \"{{assetId}}\",\n    \"quantity\": \"1\",\n    \"unit_price\": \"110.00\",\n    \"fees\": \"1.00\",\n    \"currency\": \"USD\",\n    \"fx\": {\n      \"rate\": \"1\",\n      \"source\": \"same_currency\",\n      \"observed_at\": \"{{activityDate}}\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same-currency cash transfer",
+          "description": "Moves USD between two accounts. Example values are synthetic.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"vestora-postman-{{runId}}-cash-transfer\",\n  \"activity_date\": \"{{activityDate}}\",\n  \"activity\": {\n    \"type\": \"cash_transfer\",\n    \"source_account_id\": \"{{accountId}}\",\n    \"destination_account_id\": \"{{destinationAccountId}}\",\n    \"amount\": \"250.00\",\n    \"currency\": \"USD\",\n    \"fx\": {\n      \"rate\": \"1\",\n      \"source\": \"same_currency\",\n      \"observed_at\": \"{{activityDate}}\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cross-currency transfer",
+          "description": "Exercises FX conversion with fictional test-only rates (not market data). Rates are USD per one unit of currency.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"vestora-postman-{{runId}}-currency-transfer\",\n  \"activity_date\": \"{{activityDate}}\",\n  \"activity\": {\n    \"type\": \"currency_transfer\",\n    \"source_account_id\": \"{{accountId}}\",\n    \"destination_account_id\": \"{{destinationAccountId}}\",\n    \"source_amount\": \"10.00\",\n    \"source_currency\": \"USD\",\n    \"source_fx\": {\n      \"rate\": \"1\",\n      \"source\": \"test_only_synthetic_rate\",\n      \"observed_at\": \"{{activityDate}}\"\n    },\n    \"destination_amount\": \"250000\",\n    \"destination_currency\": \"VND\",\n    \"destination_fx\": {\n      \"rate\": \"0.00004\",\n      \"source\": \"test_only_synthetic_rate\",\n      \"observed_at\": \"{{activityDate}}\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Transfer asset between accounts",
+          "description": "Transfers two units of the test asset while preserving cost basis.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"vestora-postman-{{runId}}-asset-transfer\",\n  \"activity_date\": \"{{activityDate}}\",\n  \"activity\": {\n    \"type\": \"asset_transfer\",\n    \"source_account_id\": \"{{accountId}}\",\n    \"destination_account_id\": \"{{destinationAccountId}}\",\n    \"asset_id\": \"{{assetId}}\",\n    \"quantity\": \"2\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Apply split",
+          "description": "Applies a synthetic 2-for-1 split factor to the source account's remaining units.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"vestora-postman-{{runId}}-split\",\n  \"activity_date\": \"{{activityDate}}\",\n  \"activity\": {\n    \"type\": \"split\",\n    \"account_id\": \"{{accountId}}\",\n    \"asset_id\": \"{{assetId}}\",\n    \"factor\": \"2\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Created split\", function () { pm.response.to.have.status(201); });",
+                  "pm.environment.set(\"splitTransactionId\", pm.response.json().transaction_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reverse split",
+          "description": "Reverses the split immediately, while it is still the latest activity affecting that account and asset.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_key\": \"vestora-postman-{{runId}}-reverse-split\",\n  \"activity_date\": \"{{activityDate}}\",\n  \"activity\": {\n    \"type\": \"reversal\",\n    \"transaction_id\": \"{{splitTransactionId}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Portfolio views",
+      "item": [
+        {
+          "name": "List positions",
+          "description": "Returns positions and weighted-average cost basis derived from ledger activity.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/positions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List cash balances",
+          "description": "Returns native-currency cash balances by account.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/cash-balances"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Authorization",
+      "item": [
+        {
+          "name": "Reject unauthenticated request",
+          "description": "Expected to return 401 when Auth0 is configured and no bearer token is supplied.",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Unauthenticated call is rejected\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
