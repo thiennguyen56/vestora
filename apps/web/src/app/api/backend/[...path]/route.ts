@@ -3,6 +3,26 @@ import { auth0Client, isAuthConfigured } from "@/lib/auth0";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 
+let hasLoggedLocalAccessToken = false;
+
+function logLocalAccessToken(accessToken: string) {
+  const enabled =
+    process.env.VESTORA_LOCAL_DEVELOPMENT === "true" &&
+    process.env.AUTH0_LOG_ACCESS_TOKEN === "true";
+
+  if (!enabled || hasLoggedLocalAccessToken) return;
+
+  hasLoggedLocalAccessToken = true;
+  console.warn(
+    JSON.stringify({
+      level: "warn",
+      event: "local_auth0_access_token",
+      message: "Local development access token. Disable AUTH0_LOG_ACCESS_TOKEN after copying it.",
+      access_token: accessToken,
+    }),
+  );
+}
+
 async function forwardToApi(request: NextRequest, context: RouteContext) {
   if (!isAuthConfigured()) {
     return NextResponse.json({ error: "authentication is not configured" }, { status: 503 });
@@ -19,6 +39,7 @@ async function forwardToApi(request: NextRequest, context: RouteContext) {
   } catch {
     return NextResponse.json({ error: "sign in is required" }, { status: 401 });
   }
+  logLocalAccessToken(accessToken);
 
   const { path } = await context.params;
   const apiUrl = new URL(`/api/${path.map(encodeURIComponent).join("/")}`, apiBaseUrl);

@@ -10,6 +10,22 @@ This folder contains a Postman collection and a local environment for the Rust b
 4. Alternatively, paste an Auth0 API access token into the environment's secret `accessToken` variable. Do not commit the token or share an exported environment containing it.
 5. Ensure the local services are running with `docker compose up --build -d`.
 
+## Temporarily read the token from the local web app
+
+If you have already signed in through the Vestora UI, you can ask the Next.js
+server to print the API access token it holds:
+
+1. Set `AUTH0_LOG_ACCESS_TOKEN=true` in your local `.env` file.
+2. Restart the web service with `docker compose up --build -d web`.
+3. Sign in at `http://localhost:3000`, then open `http://localhost:3000/api/backend/me` once. That request retrieves the token and forwards the request to the Rust API.
+4. Copy the `access_token` value from `docker compose logs --since=2m web` into the Postman environment's secret `accessToken` variable.
+5. Set `AUTH0_LOG_ACCESS_TOKEN=false` and restart the web service again.
+
+Logging is disabled by default and emits only the first token per web-server
+process. It is guarded by a local Compose marker and the explicit environment
+flag. Keep the flag off outside local development and do not share logs or
+environment exports containing the token.
+
 ## Run the workflow
 
 Run the collection in the Postman Collection Runner, in its listed order. The first request checks `/healthz`, creates a fresh `runId`, and sets today's `activityDate`. The remaining requests create a portfolio, two accounts, an asset, and sample financial activity, then exercise all read endpoints.
