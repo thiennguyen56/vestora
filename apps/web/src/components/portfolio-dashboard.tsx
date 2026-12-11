@@ -361,7 +361,7 @@ function PrototypeDialog({ kind, onClose }: { kind: Exclude<DialogKind, null>; o
   );
 }
 
-export default function PortfolioDashboard() {
+export default function PortfolioDashboard({ authenticated = false }: { authenticated?: boolean }) {
   const [scope, setScope] = useState<Scope>("Portfolio");
   const [period, setPeriod] = useState("1Y");
   const [showValues, setShowValues] = useState(true);
@@ -396,6 +396,7 @@ export default function PortfolioDashboard() {
             <span className="text-xs text-muted">Portfolio</span><ChevronRight size={13} className="text-[#b7beb8]" /><span className="text-xs font-semibold text-ink">Overview</span>
           </div>
           <div className="flex items-center gap-3">
+            {authenticated && <a className="button-secondary hidden sm:inline-flex" href="/auth/logout">Sign out</a>}
             <button className="button-secondary hidden sm:inline-flex" onClick={() => setDialog("import")}><FileUp size={15} />Import workbook</button>
             <button className="button-primary" onClick={() => setDialog("transaction")}><Plus size={16} /> <span className="hidden sm:inline">Add transaction</span><span className="sm:hidden">Add</span></button>
           </div>

@@ -52,7 +52,7 @@ Use Calamine for workbook parsing; its XLSX cell API exposes both cached/literal
 
 ## Milestones and acceptance
 
-**Current status:** the workspace, API health routes, initial identity and portfolio migration, frontend shell, and local Compose stack are in place. OIDC sign-in and request ownership enforcement remain to be implemented before authenticated portfolio features are added.
+**Current status:** the workspace, API health routes, initial identity and portfolio migration, frontend shell, and local Compose stack are in place. Auth0 sign-in, access-token validation, first-login user mapping, and owner-scoped portfolio endpoints are now implemented; live login still requires Auth0 tenant settings in `.env`.
 
 1. Foundation: create the workspace, API health/readiness routes, initial migrations, OIDC boundary, frontend shell, and Compose stack. Verify migrations and local services start.
 2. Financial engine: implement accounts, assets, transactions, journals, fees, currency conversion, holdings, weighted-average cost, and reversals. Test buys, partial sells, fee treatment, splits, transfers, FX, idempotency, and journal balance.
