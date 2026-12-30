@@ -104,6 +104,20 @@ impl ApiError {
         }
     }
 
+    pub fn portfolio_limit_reached() -> Self {
+        Self {
+            status: StatusCode::CONFLICT,
+            message: "portfolio limit reached (10 per user)",
+        }
+    }
+
+    pub fn account_limit_reached() -> Self {
+        Self {
+            status: StatusCode::CONFLICT,
+            message: "account limit reached (50 per portfolio)",
+        }
+    }
+
     pub fn from_database(error: sqlx::Error) -> Self {
         match &error {
             sqlx::Error::RowNotFound => Self::not_found(),
@@ -129,6 +143,10 @@ impl ApiError {
 
         match error {
             FinanceError::Database(error) => Self::from_database(error),
+            FinanceError::MissingReportingBasis => Self {
+                status: StatusCode::CONFLICT,
+                message: "Set the opening balance’s historical reporting cost before changing this position.",
+            },
             FinanceError::InvalidReference => Self::not_found(),
             FinanceError::IdempotencyConflict
             | FinanceError::ActivityOutOfOrder

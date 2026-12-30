@@ -271,7 +271,7 @@
             "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/assets",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"symbol\": \"VSTTEST\",\n  \"name\": \"Vestora Postman Test Asset {{runId}}\",\n  \"asset_type\": \"equity\",\n  \"quote_currency\": \"USD\"\n}",
+              "raw": "{\"instrument_id\":\"OKX:XSPY\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -658,6 +658,63 @@
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/cash-balances"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh market quotes",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/market-quotes"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List market quotes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/market-quotes"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List ETF closing prices",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/portfolios/{{portfolioId}}/daily-closes"
           },
           "event": [
             {

@@ -23,6 +23,8 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-vestora}:${POSTGRES_PASSWORD:-vestora}@db:5432/${POSTGRES_DB:-vestora}
       API_HOST: 0.0.0.0
       API_PORT: 8080
+      MARKET_SYNC: ${MARKET_SYNC:-true}
+      COINGECKO_DEMO_KEY: ${COINGECKO_DEMO_KEY:-}
       RUST_LOG: ${RUST_LOG:-info,tower_http=info,sqlx=warn}
       AUTH0_DOMAIN: ${AUTH0_DOMAIN:-}
       AUTH0_API_AUDIENCE: ${AUTH0_API_AUDIENCE:-}

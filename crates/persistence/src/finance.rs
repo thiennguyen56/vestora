@@ -8,6 +8,7 @@ use vestora_domain::{LedgerLine, Position};
 
 #[derive(Debug)]
 pub enum FinanceError {
+    MissingReportingBasis,
     Database(sqlx::Error),
     InvalidJournal,
     InvalidReference,
@@ -39,14 +40,21 @@ pub struct Asset {
     pub quote_currency: String,
 }
 
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone, FromRow, Serialize)]
 pub struct PositionBalance {
     pub account_id: Uuid,
     pub account_name: String,
     pub asset_id: Uuid,
     pub symbol: String,
     pub quantity: Decimal,
-    pub cost_basis: Decimal,
+    pub cost_basis: Option<Decimal>,
+    pub cost_basis_vnd: Option<Decimal>,
+    pub observed_on: Option<NaiveDate>,
+    pub price_source: Option<String>,
+    pub price: Option<Decimal>,
+    pub vnd_per_usd: Option<Decimal>,
+    pub market_vnd: Option<Decimal>,
+    pub market_usd: Option<Decimal>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -239,18 +247,21 @@ impl ActivityTransaction<'_> {
     ) -> Result<Position, FinanceError> {
         let row = sqlx::query(
             "SELECT COALESCE(SUM(line.quantity_delta), 0)::NUMERIC AS quantity, \
-                    COALESCE(SUM(line.reporting_amount), 0)::NUMERIC AS cost_basis \
+                    COALESCE(SUM(line.reporting_amount) FILTER (WHERE entry.reporting_currency = portfolio.reporting_currency), 0)::NUMERIC AS cost_basis \
              FROM ledger_lines line \
              JOIN ledger_entries entry ON entry.id = line.ledger_entry_id \
              JOIN financial_transactions activity ON activity.id = entry.transaction_id \
+             JOIN portfolios portfolio ON portfolio.id = activity.portfolio_id \
              WHERE activity.portfolio_id = $1 AND line.account_id = $2 \
-               AND line.asset_id = $3 AND line.account_type = 'investment'",
+               AND line.asset_id = $3 AND line.account_type = 'investment' \
+             HAVING COALESCE(SUM(line.quantity_delta) FILTER (WHERE entry.reporting_currency <> portfolio.reporting_currency), 0) = 0",
         )
         .bind(self.portfolio_id)
         .bind(account_id)
         .bind(asset_id)
-        .fetch_one(&mut *self.transaction)
-        .await?;
+        .fetch_optional(&mut *self.transaction)
+        .await?
+        .ok_or(FinanceError::MissingReportingBasis)?;
         Ok(Position {
             quantity: row.try_get("quantity")?,
             cost_basis: row.try_get("cost_basis")?,
@@ -443,6 +454,42 @@ pub async fn create_account(
     .await
 }
 
+pub async fn create_account_with_limit(
+    pool: &PgPool,
+    portfolio_id: Uuid,
+    name: &str,
+    account_type: &str,
+    default_currency: &str,
+    limit: i64,
+) -> Result<Option<Account>, sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 1))")
+        .bind(portfolio_id)
+        .execute(&mut *transaction)
+        .await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM accounts WHERE portfolio_id = $1")
+        .bind(portfolio_id)
+        .fetch_one(&mut *transaction)
+        .await?;
+    if count >= limit {
+        transaction.rollback().await?;
+        return Ok(None);
+    }
+    let account = sqlx::query_as::<_, Account>(
+        "INSERT INTO accounts (portfolio_id, name, account_type, default_currency) \
+         VALUES ($1, $2, $3, $4) \
+         RETURNING id, name, account_type, default_currency::TEXT AS default_currency",
+    )
+    .bind(portfolio_id)
+    .bind(name)
+    .bind(account_type)
+    .bind(default_currency)
+    .fetch_one(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(Some(account))
+}
+
 pub async fn list_accounts(pool: &PgPool, portfolio_id: Uuid) -> Result<Vec<Account>, sqlx::Error> {
     sqlx::query_as::<_, Account>(
         "SELECT id, name, account_type, default_currency::TEXT AS default_currency \
@@ -493,12 +540,14 @@ pub async fn position(
 ) -> Result<Position, sqlx::Error> {
     let row = sqlx::query(
         "SELECT COALESCE(SUM(line.quantity_delta), 0)::NUMERIC AS quantity, \
-                COALESCE(SUM(line.reporting_amount), 0)::NUMERIC AS cost_basis \
+                COALESCE(SUM(line.reporting_amount) FILTER (WHERE entry.reporting_currency = portfolio.reporting_currency), 0)::NUMERIC AS cost_basis \
          FROM ledger_lines line \
          JOIN ledger_entries entry ON entry.id = line.ledger_entry_id \
          JOIN financial_transactions activity ON activity.id = entry.transaction_id \
-         WHERE activity.portfolio_id = $1 AND line.account_id = $2 \
-           AND line.asset_id = $3 AND line.account_type = 'investment'",
+         JOIN portfolios portfolio ON portfolio.id = activity.portfolio_id \
+             WHERE activity.portfolio_id = $1 AND line.account_id = $2 \
+           AND line.asset_id = $3 AND line.account_type = 'investment' \
+             HAVING COALESCE(SUM(line.quantity_delta) FILTER (WHERE entry.reporting_currency <> portfolio.reporting_currency), 0) = 0",
     )
     .bind(portfolio_id)
     .bind(account_id)
@@ -516,24 +565,10 @@ pub async fn list_positions(
     pool: &PgPool,
     portfolio_id: Uuid,
 ) -> Result<Vec<PositionBalance>, sqlx::Error> {
-    sqlx::query_as::<_, PositionBalance>(
-        "SELECT line.account_id, account.name AS account_name, line.asset_id, asset.symbol, \
-                SUM(line.quantity_delta)::NUMERIC AS quantity, \
-                SUM(line.reporting_amount)::NUMERIC AS cost_basis \
-         FROM ledger_lines line \
-         JOIN ledger_entries entry ON entry.id = line.ledger_entry_id \
-         JOIN financial_transactions activity ON activity.id = entry.transaction_id \
-         JOIN accounts account ON account.id = line.account_id \
-         JOIN assets asset ON asset.id = line.asset_id \
-         WHERE activity.portfolio_id = $1 AND line.account_type = 'investment' \
-           AND line.asset_id IS NOT NULL \
-         GROUP BY line.account_id, account.name, line.asset_id, asset.symbol \
-         HAVING SUM(line.quantity_delta) <> 0 \
-         ORDER BY account.name, asset.symbol",
-    )
-    .bind(portfolio_id)
-    .fetch_all(pool)
-    .await
+    sqlx::query_as::<_, PositionBalance>(include_str!("positions.sql"))
+        .bind(portfolio_id)
+        .fetch_all(pool)
+        .await
 }
 
 pub async fn list_cash_balances(

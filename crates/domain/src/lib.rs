@@ -386,6 +386,8 @@ pub fn apply_split(
     })
 }
 
+// Keep both currency amounts and rates explicit at this financial boundary.
+#[allow(clippy::too_many_arguments)]
 pub fn apply_currency_transfer(
     source_account_id: Uuid,
     source_amount: Decimal,

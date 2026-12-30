@@ -43,6 +43,7 @@ The final Authorization request intentionally has no token and should return `40
 - Assets: `GET/POST /api/portfolios/{portfolio_id}/assets`
 - Transactions: `POST /api/portfolios/{portfolio_id}/transactions` with `trade`, `cash_movement`, `cash_transfer`, `currency_transfer`, `asset_transfer`, `split`, and `reversal` examples
 - Portfolio views: `GET /api/portfolios/{portfolio_id}/positions`, `GET /api/portfolios/{portfolio_id}/cash-balances`
+- Workbook import: see [`docs/workbook-import.md`](../../docs/workbook-import.md) for the staged upload, preview, mapping, FX, review, and commit workflow. Upload the workbook as a binary body with Postman; do not put the private workbook in the collection or repository.
 
 The examples use fabricated quantities, prices, fees, and FX rates for exercising API behavior. The cross-currency rate is explicitly synthetic and is not market data. Do not use these examples for financial records or valuation.
 

@@ -9,11 +9,14 @@ mod portfolio;
 pub use finance::{
     Account, ActivityStart, ActivityTransaction, Asset, CashBalance, FinanceError, JournalDraft,
     PositionBalance, PostedTransaction, ReversalSource, TransactionFx, TransactionSummary,
-    TransactionValues, begin_activity, create_account, create_asset, latest_asset_activity_date,
-    list_accounts, list_assets, list_cash_balances, list_positions, load_reversal_source,
-    portfolio_reporting_currency, position, post_journal, reversal_is_latest,
+    TransactionValues, begin_activity, create_account, create_account_with_limit, create_asset,
+    latest_asset_activity_date, list_accounts, list_assets, list_cash_balances, list_positions,
+    load_reversal_source, portfolio_reporting_currency, position, post_journal, reversal_is_latest,
 };
 pub use portfolio::Portfolio;
+
+pub const MAX_PORTFOLIOS_PER_USER: i64 = 10;
+pub const MAX_ACCOUNTS_PER_PORTFOLIO: i64 = 50;
 
 pub async fn connect(database_url: &str) -> Result<PgPool, sqlx::Error> {
     PgPoolOptions::new()
@@ -112,4 +115,38 @@ pub async fn create_portfolio(
     .bind(reporting_currency)
     .fetch_one(pool)
     .await
+}
+
+pub async fn create_portfolio_with_limit(
+    pool: &PgPool,
+    owner_id: Uuid,
+    name: &str,
+    reporting_currency: &str,
+    limit: i64,
+) -> Result<Option<Portfolio>, sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
+        .bind(owner_id)
+        .execute(&mut *transaction)
+        .await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM portfolios WHERE owner_id = $1")
+        .bind(owner_id)
+        .fetch_one(&mut *transaction)
+        .await?;
+    if count >= limit {
+        transaction.rollback().await?;
+        return Ok(None);
+    }
+    let portfolio = sqlx::query_as::<_, Portfolio>(
+        "INSERT INTO portfolios (owner_id, name, reporting_currency) \
+         VALUES ($1, $2, $3) \
+         RETURNING id, name, reporting_currency",
+    )
+    .bind(owner_id)
+    .bind(name)
+    .bind(reporting_currency)
+    .fetch_one(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(Some(portfolio))
 }

@@ -2,18 +2,33 @@
 
 Personal wealth management platform.
 
+See [Contributing](CONTRIBUTING.md) for code boundaries, financial data rules, and local checks.
+
 ## Local development
 
 The first milestone provides a Next.js web shell, a Rust API, and PostgreSQL.
-Start the services with Docker Compose:
+For day-to-day UI development, start the services with the development override:
 
 ```sh
-docker compose up --build
+docker compose -f compose.yaml -f compose.dev.yaml up --build
 ```
 
 The web app is available at http://localhost:3000, the API at
 http://localhost:8080, and PostgreSQL at localhost:5432. The API applies SQLx
-migrations at startup. Copy `.env.example` to `.env` to override local settings.
+migrations at startup. Web source files are bind-mounted and Next.js hot reloads
+UI changes without rebuilding the image. Dependencies and the Next.js build
+cache live in Docker volumes. Copy `.env.example` to `.env` to override local
+settings.
+
+If `package.json` or `package-lock.json` changes, refresh the dependency volume
+with:
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml exec web npm ci
+```
+
+Rust API source changes still require rebuilding the API image. To run the
+production-style web image without a source mount, use `docker compose up --build`.
 
 The API exposes `/healthz` for process health and `/readyz` for database
 readiness. Protected routes require an Auth0 access token; the Next.js server
@@ -26,6 +41,7 @@ an `x-request-id`; use it to find the matching request log. For local logs, run
 the logged fields, verbosity settings, and data-safety guidance.
 
 Importable Postman requests for the backend are in [tests/postman](tests/postman/README.md).
+The authenticated workbook setup and review UI is available at `/imports`; see the [workbook import guide](docs/workbook-import.md) for its account, asset, FX, and commit workflow.
 
 ### Configure Auth0
 
@@ -36,14 +52,19 @@ Importable Postman requests for the backend are in [tests/postman](tests/postman
 3. Copy `.env.example` to `.env`. Set `AUTH0_DOMAIN` (host only), client ID,
    client secret, and the exact API Identifier. Generate `AUTH0_SECRET` with
    `openssl rand -hex 32`.
-4. Restart the stack with `docker compose up --build` and open
-   http://localhost:3000. Without complete Auth0 settings, the sample dashboard
-   remains available and protected API routes return `503`.
+4. Start the development stack with `docker compose -f compose.yaml -f compose.dev.yaml up --build` and open
+   http://localhost:3000. Without complete Auth0 settings, the overview shows
+   a setup state and protected API routes return `503`; no sample portfolio
+   balances are presented as real data.
 
 The browser can call the authenticated API through `/api/backend/...`; for
 example, `/api/backend/me` maps to the Rust API's `/api/me` endpoint. The API
 also provides owner-scoped portfolio list, create, and detail routes under
 `/api/portfolios`.
+
+For personal workspace organization, each user can create up to 10 portfolios,
+and each portfolio can contain up to 50 accounts. The API enforces both limits
+atomically and returns a conflict response when a limit is reached.
 
 ### Financial activity API
 

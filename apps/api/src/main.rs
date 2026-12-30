@@ -1,6 +1,9 @@
 mod app;
 mod auth;
+mod market;
+mod market_directory;
 mod routes;
+mod vietnam_directory;
 
 use std::{env, net::SocketAddr};
 
@@ -29,6 +32,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracing::warn!("Auth0 is not configured; protected API routes will return 503");
     }
 
+    if env::var("MARKET_SYNC").as_deref() == Ok("true") {
+        tokio::spawn(market::schedule(pool.clone()));
+    }
     let state = ApiState {
         pool,
         authenticator,

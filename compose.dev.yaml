@@ -1,0 +1,13 @@
+services:
+  web:
+    command: ["npm", "run", "dev"]
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./apps/web:/app
+      - web-node-modules:/app/node_modules
+      - web-next-cache:/app/.next
+
+volumes:
+  web-node-modules:
+  web-next-cache:

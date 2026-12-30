@@ -137,7 +137,7 @@ async fn posting_is_atomic_replayable_and_updates_derived_positions() {
         .expect("derived positions can be read");
     assert_eq!(positions.len(), 1);
     assert_eq!(positions[0].quantity, d("3"));
-    assert_eq!(positions[0].cost_basis, d("31.00"));
+    assert_eq!(positions[0].cost_basis, Some(d("31.00")));
 
     let balance: Decimal = sqlx::query_scalar(
         "SELECT SUM(line.reporting_amount) FROM ledger_lines line \

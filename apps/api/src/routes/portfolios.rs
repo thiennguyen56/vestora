@@ -47,12 +47,19 @@ pub async fn create_portfolio(
         return Err(ApiError::bad_request());
     }
 
-    let portfolio = vestora_persistence::create_portfolio(&state.pool, user.id, name, &currency)
-        .await
-        .map_err(|error| {
-            tracing::error!(%error, "could not create portfolio");
-            ApiError::internal()
-        })?;
+    let portfolio = vestora_persistence::create_portfolio_with_limit(
+        &state.pool,
+        user.id,
+        name,
+        &currency,
+        vestora_persistence::MAX_PORTFOLIOS_PER_USER,
+    )
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "could not create portfolio");
+        ApiError::internal()
+    })?
+    .ok_or_else(ApiError::portfolio_limit_reached)?;
     Ok((StatusCode::CREATED, Json(portfolio)))
 }
 

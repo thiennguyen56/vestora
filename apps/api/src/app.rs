@@ -30,6 +30,10 @@ pub fn router(state: ApiState) -> Router {
             get(routes::portfolios::get_portfolio),
         )
         .nest("/portfolios/{portfolio_id}", routes::finance::router())
+        .nest(
+            "/portfolios/{portfolio_id}/imports",
+            routes::imports::router(),
+        )
         .route_layer(middleware::from_fn_with_state(state.clone(), require_user));
 
     Router::new()

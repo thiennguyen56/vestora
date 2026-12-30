@@ -9,6 +9,7 @@ version = "0.1.0"
 
 [workspace.dependencies]
 axum = "0.8"
+calamine = { version = "0.40", features = ["chrono"] }
 chrono = { version = "0.4", features = ["serde"] }
 jsonwebtoken = { version = "10.4", default-features = false, features = ["rust_crypto", "use_pem"] }
 dotenvy = "0.15"
@@ -17,7 +18,7 @@ rust_decimal = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring", "postgres", "uuid", "chrono", "rust_decimal", "migrate", "macros"] }
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 tower-http = { version = "0.6", features = ["trace"] }
